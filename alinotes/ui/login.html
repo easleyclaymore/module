@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1e1e1e">
+<title>阿林笔记 · 登录</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{
+  --bg:#1e1e1e; --bg2:#161616; --panel:#262626; --border:#333;
+  --text:#dadada; --muted:#9a9a9a; --accent:#7c5cff; --accent2:#9d86ff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Inter","PingFang SC","Microsoft YaHei",sans-serif;
+  background:radial-gradient(1200px 700px at 20% -10%,#2b2450 0%,transparent 60%),
+             radial-gradient(900px 600px at 110% 110%,#1d2b44 0%,transparent 55%),var(--bg);
+  color:var(--text); display:flex; align-items:center; justify-content:center;
+  min-height:100dvh; padding:24px;
+}
+.card{
+  width:100%; max-width:380px; background:rgba(30,30,30,.82);
+  border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:34px 30px 28px;
+  box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
+  backdrop-filter:blur(14px);
+}
+.brand{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:6px}
+.brand svg{width:34px;height:34px}
+.brand b{font-size:20px;font-weight:650;letter-spacing:.5px}
+.sub{text-align:center;color:var(--muted);font-size:13px;margin:6px 0 24px}
+label{display:block;font-size:12px;color:var(--muted);margin:14px 0 7px;letter-spacing:.4px}
+input{
+  width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:8px;
+  background:rgba(255,255,255,.04);color:var(--text);font-size:14px;outline:none;
+  transition:border-color .15s, box-shadow .15s, background .15s;
+}
+input:focus{border-color:var(--accent);background:rgba(124,92,255,.06);box-shadow:0 0 0 3px rgba(124,92,255,.15)}
+button{
+  width:100%;margin-top:22px;padding:12px;border:none;border-radius:9px;
+  background:linear-gradient(135deg,var(--accent),#6d4dfa);color:#fff;font-size:15px;
+  font-weight:600;cursor:pointer;transition:filter .15s,transform .05s;
+}
+button:hover{filter:brightness(1.08)}
+button:active{transform:translateY(1px)}
+.err{color:#ff7b72;font-size:13px;margin-top:12px;min-height:18px;text-align:center}
+</style>
+</head>
+<body>
+<form class="card" id="login-form">
+  <div class="brand">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="24" fill="#7c5cff"/>
+      <path d="M50 22l24 12v32c0 8-11 14-24 14s-24-6-24-14V34z" fill="#fff" opacity=".92"/>
+      <path d="M50 34v34" stroke="#7c5cff" stroke-width="5"/>
+    </svg>
+    <b>阿林笔记</b>
+  </div>
+  <div class="sub">登录以访问你的知识库</div>
+  <label for="user">用户名</label>
+  <input id="user" autocomplete="username" value="alin" spellcheck="false">
+  <label for="pass">密码</label>
+  <input id="pass" type="password" autocomplete="current-password" placeholder="请输入密码">
+  <div class="err" id="err"></div>
+  <button type="submit">登 录</button>
+</form>
+<script>
+const form = document.getElementById('login-form');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = '';
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({user: document.getElementById('user').value,
+                            pass: document.getElementById('pass').value})
+    });
+    const data = await r.json().catch(() => ({}));
+    if (data.ok) { location.href = '/'; }
+    else { err.textContent = data.error || ('登录失败 (' + r.status + ')'); }
+  } catch (_) { err.textContent = '网络错误，请重试'; }
+});
+</script>
+</body>
+</html>

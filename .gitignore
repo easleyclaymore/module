@@ -9,3 +9,8 @@ mihomo/core/*
 *.apk
 *.idsig
 *.log
+
+# Alin Notes 运行期数据
+alinotes/backups/
+alinotes/*.log
+alinotes/run/

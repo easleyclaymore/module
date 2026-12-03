@@ -1,0 +1,6 @@
+id=alinotes
+name=Alin Notes (C backend)
+version=1.0.0
+versionCode=1
+author=Alin
+description=C backend for 阿林笔记, existing web UI, port 8100
