@@ -482,6 +482,8 @@ kbd { background: var(--bg-tertiary); border: 1px solid var(--border); border-bo
 @media (max-width: 860px) {
   /* 正文允许在任意位置换行，避免长路径、URL、连续英文字符把页面撑宽。 */
   .markdown-body { overflow-wrap: anywhere; }
+  .markdown-body > * { max-width: 100%; }
+  .markdown-body iframe, .markdown-body video { max-width: 100%; }
   .markdown-body p, .markdown-body li, .markdown-body td,
   .markdown-body th, .markdown-body a { overflow-wrap: anywhere; word-break: break-word; }
   .markdown-body blockquote { max-width: 100%; }
