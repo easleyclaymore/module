@@ -24,6 +24,11 @@
 │   ├── scripts/
 │   ├── data/
 │   └── webroot/
+├── alinotes/
+│   ├── module.prop
+│   ├── bin/
+│   ├── ui/
+│   └── webroot/
 └── .gitignore
 ```
 
@@ -46,6 +51,14 @@
 - 主要功能：阿林笔记 C 后端、Web UI、默认端口 `8100`
 
 详见 [alinotes/README.md](./alinotes/README.md)。
+
+## 发布的版本
+
+- [Mihomo 0.1](https://github.com/easleyclaymore/module/releases/tag/mihomo-v0.1)
+- [Alin Notes 1.0.0](https://github.com/easleyclaymore/module/releases/tag/alinotes-v1.0.0)
+- 本机其他已安装模块的备份版本见 [Releases](https://github.com/easleyclaymore/module/releases)
+
+> 第三方模块的 Release 只是本机已安装版本的原样备份，版权归各原作者所有；请优先使用上游官方发布。
 
 ## 说明
 
