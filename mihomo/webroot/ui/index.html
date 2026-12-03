@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<!-- 版权所有 (c) 2026 easleyclaymore -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light">
+<!-- 静态资源 URL 带版本戳 ?v=0.1.20261203156000…：源码内先写一份当前戳，每次刷入由 customize.sh 现场
+     sed 重写为本次刷入指纹（版本戳.刷入时刻）—— 刷一次 URL 全变，
+     浏览器/管理器 WebView 的 HTTP 缓存不可能再把上一版 JS/CSS 递上来。
+     （meta http-equiv 缓存指令对 Chromium 子资源无效，单靠它兜不住 WebView 缓存。） -->
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Mihomo</title>
+
+<!-- ===== PWA：可安装到桌面 / 主屏 ===== -->
+<link rel="manifest" href="manifest.json">
+<!-- theme-color 决定浏览器状态栏/地址栏底色，必须与页面底色 --bg 一致。
+     主题由 data-theme 属性控制（跟随系统/浅色/深色三档），不是 CSS 媒体查询，
+     所以这里只放一个标签，由 applyTheme() 实时改写，避免与实际主题脱节。 -->
+<meta name="theme-color" id="themeColor" content="#F5F6FA">
+<!-- 首屏主题必须在外部 CSS 和 body 解析前同步完成。若等 app.js 的 DOMContentLoaded/boot，
+     深色模式也会先按 :root 浅色变量绘制一帧，再切成深色，形成白闪。 -->
+<script id="themeBoot">
+(() => {
+  // 面板固定浅色：深色主题已移除（曾因卡片底色被写死成白色导致白字白底）。
+  // 顺手清掉旧的 theme 偏好，避免历史设置残留。
+  try { localStorage.removeItem('theme'); } catch (_) {}
+  document.documentElement.setAttribute('data-theme', 'light');
+  document.getElementById('themeColor').setAttribute('content', '#F5F6FA');
+})();
+</script>
+<meta name="application-name" content="Mihomo">
+<!-- iOS 走私有 meta，不认 manifest -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mihomo">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="icon" href="img/icon-192.png" type="image/png">
+
+<link rel="stylesheet" href="css/style.css?v=0.1.20261203156000">
+<!-- 诊断浮层：前端加载/执行出错时直接显示在页面上（真机 WebView 没控制台）。
+     不依赖任何外部模块，只要 index.html 能画出来它就一定能跑；正常启动 5 秒后自毁。 -->
+<script>
+(function(){
+  var box = null, body = null, seen = {}, order = [], manual = false;
+  var VER = (function(){
+    var l = document.querySelector('link[rel=stylesheet]');
+    var m = l && /[?&]v=([^&]+)/.exec(l.href);
+    return m ? m[1] : '?';
+  })();
+
+  function shortFile(f){
+    return String(f || '?').replace(/^https?:\/\/[^\/]+/, '').replace(/^\/[^\/]*\//, '');
+  }
+
+  // 版本三行：面板（刷入指纹）、模块（module.prop）、App（APK 里固定标签）。
+  // 任何一项"未取到"基本就等于对应那层脚本没跑到，比只看面板版本更早暴露问题。
+  function verLines(){
+    var v = window.__MH_VER || {};
+    return '面板 ' + VER + ' · 模块 ' + (v.module ? String(v.module) : '未取到')
+      + ' · App ' + (v.app ? String(v.app) : '未取到');
+  }
+
+  // 环境信息：真机 WebView 没控制台，这些是判断"是环境问题还是代码问题"的底座。
+  function envText(){
+    var ua = navigator.userAgent || '';
+    var ch = /Chrome\/([\d.]+)/.exec(ua);
+    var an = /Android ([\d.]+)/.exec(ua);
+    return [
+      'UA: ' + ua,
+      'WebView内核: ' + (ch ? 'Chromium ' + ch[1] : '未知'),
+      'Android: ' + (an ? an[1] : '未知'),
+      'dpr: ' + (window.devicePixelRatio || 1) + ' · viewport: ' + window.innerWidth + '×' + window.innerHeight,
+      '语言: ' + (navigator.language || '?') + ' · 在iframe: ' + (window.top !== window.self ? 'yes' : 'no'),
+      '在线: ' + (navigator.onLine ? 'yes' : 'no')
+    ].join('\n');
+  }
+
+  // 直接往框里追加一行：不用 show()，避免去重和 __MH_BOOT 屏蔽（自检结果是主动输出）
+  function addLine(t){
+    paint();
+    var d = document.createElement('div');
+    d.style.cssText = 'margin:0 0 6px';
+    d.textContent = String(t);
+    body.appendChild(d);
+    body.scrollTop = body.scrollHeight;
+  }
+
+  function paint(){
+    if (box) return;
+    box = document.createElement('div');
+    // 定位：左右各留 10px 居中；顶部让开系统状态栏（有 safe-area 时按它算，没有就固定 36px 起）
+    box.style.cssText = 'position:fixed;z-index:2147483647;left:10px;right:10px;'
+      + 'top:max(36px, calc(env(safe-area-inset-top, 0px) + 12px));'
+      + 'max-height:70vh;display:flex;flex-direction:column;'
+      + 'background:#b00020;color:#fff;font:12px/1.5 monospace;'
+      + 'border-radius:18px;overflow:hidden;'
+      + 'box-shadow:0 12px 36px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.35)';
+    // 标题行
+    var head = document.createElement('div');
+    head.style.cssText = 'padding:12px 14px 10px;font-weight:700;font-size:13.5px;flex:0 0 auto;'
+      + 'border-bottom:1px solid rgba(255,255,255,.22);letter-spacing:.2px';
+    head.textContent = 'Mihomo 面板诊断 · ' + verLines();
+    // 模块版本来自 boot-data，paint 时可能还没到，1.2 秒后补一次标题
+    setTimeout(function(){ if (box && head) head.textContent = 'Mihomo 面板诊断 · ' + verLines(); }, 1200);
+    box.appendChild(head);
+    // 内容区
+    body = document.createElement('div');
+    body.style.cssText = 'padding:10px 14px;overflow:auto;flex:1 1 auto;white-space:pre-wrap;word-break:break-all;'
+      + '-webkit-user-select:text;user-select:text;-webkit-overflow-scrolling:touch';
+    box.appendChild(body);
+    // 按钮行
+    var bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:9px;padding:12px 14px 14px;flex:0 0 auto;'
+      + 'border-top:1px solid rgba(255,255,255,.22)';
+    function btn(text, fn){
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = text;
+      b.style.cssText = 'flex:1 1 42%;padding:11px 6px;border-radius:12px;border:none;'
+        + 'background:rgba(255,255,255,.16);color:#fff;font:600 13px/1 sans-serif;'
+        + 'transition:background .12s,transform .12s';
+      // 按下反馈：Android WebView 里 :active 对内联样式不生效，手动加
+      b.onpointerdown = function(){ b.style.background = 'rgba(255,255,255,.3)'; b.style.transform = 'scale(.965)'; };
+      b.onpointerup = b.onpointercancel = b.onpointerleave = function(){
+        b.style.background = 'rgba(255,255,255,.16)'; b.style.transform = '';
+      };
+      b.onclick = function(ev){ ev.stopPropagation(); fn(ev); };
+      return b;
+    }
+    bar.appendChild(btn('复制全部', function(ev){
+      var txt = '【Mihomo 诊断】\n' + verLines() + '\n\n' + (body.innerText || body.textContent || '') + '\n\n--- 环境 ---\n' + envText();
+      var ok = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (e) {}
+      if (!ok && navigator.clipboard) {
+        navigator.clipboard.writeText(txt).catch(function(){});
+      }
+      var orig = '复制全部';
+      var el = (ev && ev.currentTarget) || {};
+      if (el.textContent !== undefined) { el.textContent = '已复制'; setTimeout(function(){ el.textContent = orig; }, 1200); }
+    }));
+    bar.appendChild(btn('一键自检', function(){
+      if (!window.__MH_SELFTEST) { addLine('[自检] 页面脚本没加载到，命令链路自检跑不了'); return; }
+      addLine('--- 链路自检开始（最长约 40 秒）---');
+      window.__MH_SELFTEST().then(function(t){ addLine(t); addLine('--- 自检结束 ---'); })
+        .catch(function(e){ addLine('[自检异常] ' + ((e && e.message) || e)); });
+    }));
+    bar.appendChild(btn('环境信息', function(){ addLine(envText()); }));
+    bar.appendChild(btn('清缓存重载', function(){
+      var u = location.pathname + '?_=' + Date.now() + location.hash;
+      location.replace(u);
+    }));
+    bar.appendChild(btn('关闭', function(){ box.remove(); box = null; manual = false; }));
+    box.appendChild(bar);
+    document.documentElement.appendChild(box);
+  }
+
+  function show(msg){
+    if (window.__MH_BOOT && !manual) return;
+    paint();
+    var key = String(msg).slice(0, 400);
+    if (seen[key]) { seen[key].n++; if (seen[key].node) seen[key].node.textContent = seen[key].text + '  ×' + seen[key].n; return; }
+    if (order.length > 200) return;
+    var node = document.createElement('div');
+    node.style.cssText = 'margin:0 0 6px';
+    node.textContent = msg;
+    body.appendChild(node);
+    seen[key] = { n: 1, node: node, text: msg };
+    order.push(key);
+    if (/SyntaxError|already been declared|Unexpected token|Unexpected end/.test(msg)) {
+      var tip = document.createElement('div');
+      tip.style.cssText = 'margin:-2px 0 8px;padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.16)';
+      tip.textContent = '提示：这是脚本语法错误（打包问题，不是你的配置问题）。刷回上一版即可正常使用；本行以上是具体报错位置。';
+      body.appendChild(tip);
+      order.push('__tip__' + key);
+    }
+  }
+
+  window.__MH_DIAG = show;
+
+  // __MH_BOOT 在 boot() 末尾才置位：启动流程中途抛一次异常就到不了那行，诊断层会一直
+  // 误判为“未启动完成”，把后续任何报错都弹成常驻红条。这里兜底：界面已渲染即算启动成功。
+  setTimeout(function(){
+    if (window.__MH_BOOT) return;
+    var a = document.getElementById('app');
+    if (a && a.children && a.children.length) {
+      window.__MH_BOOT = true;
+      if (box && !manual) { box.remove(); box = null; }
+    }
+  }, 6000);
+
+  // 工具页「面板诊断」入口：随时手动打开，不依赖出错
+  window.__MH_SHOWDIAG = function(){
+    manual = true;
+    paint();
+    addLine('手动打开诊断 · ' + verLines());
+  };
+
+  window.addEventListener('error', function(e){
+    // 跨域脚本错误（不同源且响应无 CORS）WebView 只给 "Script error."，拿不到文件名/行号，
+    // 属无法定位的噪音：不弹诊断，免得面板顶部常驻一条没有信息的红条。
+    if (String(e.message || '').indexOf('Script error') === 0) return;
+    var t = e.target;
+    if (t && t !== window && (t.tagName === 'SCRIPT' || t.tagName === 'LINK' || t.tagName === 'IMG')) {
+      show('[资源加载失败] ' + shortFile(t.src || t.href));
+      return;
+    }
+    var loc = e.filename ? ' @ ' + shortFile(e.filename) + ':' + (e.lineno || 0) + (e.colno ? ':' + e.colno : '') : '';
+    show('[错误] ' + (e.message || e.type) + loc);
+    if (e.error && e.error.stack) show(String(e.error.stack).split('\n').slice(0,4).join('\n'));
+  }, true);
+
+  window.addEventListener('unhandledrejection', function(e){
+    var r = e.reason;
+    // 浏览器侧噪音不弹诊断：Service Worker 拉取失败、弱网 fetch 失败、请求被取消。
+    // 这几类既定位不到问题，也不影响面板使用，弹出来只是常驻一条红条。
+    var _mj = (r && (r.message || r)) ? String(r.message || r) : '';
+    if (/ServiceWorker|sw\.js|Failed to update|Failed to register|Failed to fetch|Load failed|NetworkError|AbortError|operation was aborted|Importing a module script failed/i.test(_mj)) return;
+    show('[异步异常] ' + ((r && (r.stack || r.message)) || String(r)));
+  });
+
+  setTimeout(function(){
+    if (window.__MH_BOOT) { if (box) { box.remove(); box = null; } return; }
+    show('8 秒内未完成启动（界面若已能用请忽略）。下面在核对各脚本是否取得到：');
+    var urls = [];
+    document.querySelectorAll('script[type=module]').forEach(function(s){ if (s.src) urls.push(s.src); });
+    var mp = document.querySelector('script[type=importmap]');
+    if (mp) {
+      try {
+        var m = (JSON.parse(mp.textContent).imports) || {};
+        for (var k in m) urls.push(m[k]);
+      } catch (err) {
+        show('[importmap 解析失败] ' + err.message);
+      }
+    }
+    urls.forEach(function(u){
+      fetch(u, { cache: 'no-store' }).then(function(r){
+        if (!r.ok) show('[HTTP ' + r.status + '] ' + shortFile(u));
+      }).catch(function(err){ show('[取不到] ' + shortFile(u) + ' ' + err.message); });
+    });
+    setTimeout(function(){ show('--- 诊断结束 ---'); }, 2500);
+  }, 8000);
+})();
+</script>
+</head>
+<body>
+
+<!-- 固定背景层：脱离 body 文档流，键盘弹起 / 列表撑长导致视口或文档高度变化时，壁纸构图不跟着重排。 -->
+<div id="bg-layer" aria-hidden="true"><img id="bg-img" alt=""></div>
+
+<!-- ===== 应用框架 ===== -->
+<div id="app">
+
+  <!-- 大标题头 -->
+  <header class="appbar" id="appbar">
+    <!-- 第一行：返回键 + 页标题 + 页面专用按钮（代理页三键）+ 全局按钮。
+         副标题单独成行（见 header 末尾），不再挤在标题窄列里换行。 -->
+    <div class="appbar-row">
+    <button class="back-btn" id="backBtn" hidden aria-label="返回">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="titles">
+      <h1 id="pageTitle">导航</h1>
+    </div>
+    </div>
+    <!-- 第二行：副标题横贯整条导航栏（不再挤在标题窄列里折行）；代理页那三个
+         专用按钮排在副标题右侧——即第一行全局按钮的正下方，与副标题同一行对齐。 -->
+    <div class="appbar-sub">
+      <div class="subtitle" id="pageSubtitle">站点与服务入口</div>
+      <!-- 代理页专用操作区：⚡测速所有节点 / 〰节点匹配诊断 / ⋯显示选项菜单。
+           按钮由 page-proxies.js 的 renderShell 挂进来；显隐由 app.js showPage 按
+           当前页切换——仅停留在「代理」页时显示这三个功能按钮。 -->
+      <div class="appbar-slot" id="appbarProxyActions" hidden></div>
+      <!-- 配置页专用槽：右上「⋯ 配置页显示」按钮，与副标题同一行右侧 -->
+      <div class="appbar-slot" id="appbarCfgActions" hidden></div>
+    </div>
+  </header>
+
+  <!-- 页面容器 -->
+  <main id="pages">
+    <!-- 首屏静态骨架：零 JS 即可与顶栏/底栏同帧绘制，JS 就绪后无缝替换为真实内容 -->
+    <section class="page" id="page-dashboard" data-title="状态" data-sub="内核运行状态" hidden>
+      <!-- 与 renderDashboard 共用布局类：运行模式 → 状态/总开关 → 代理模式 → 快捷操作 → 日志。
+           占位文字只负责撑起真实行高；整块对辅助技术隐藏，按钮不可操作。 -->
+      <div class="card home-sk" data-home-skeleton="mode" aria-hidden="true">
+        <div class="card-head"><h3><span class="home-sk-text">运行模式</span></h3></div>
+        <div class="seg" style="width:100%;display:flex">
+          <button type="button" disabled style="flex:1">规则</button>
+          <button type="button" disabled style="flex:1">全局</button>
+          <button type="button" disabled style="flex:1">直连</button>
+        </div>
+      </div>
+      <div class="card hero home-sk" data-home-skeleton="status" aria-hidden="true">
+        <div class="hero-heading">
+          <div class="hero-status-line">
+            <span class="hero-status-label home-sk-text">运行中</span>
+            <span class="dot"></span>
+            <span class="badge g">PID 00000</span>
+            <span class="badge b">CPU 0.0%</span>
+            <span class="badge b">MEM 0.0 MiB</span>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">代理模式</div><div class="v">待识别</div></div>
+          <div class="stat stat-uptime"><div class="k">运行时长</div><div class="v">00:00:00</div></div>
+          <div class="stat"><div class="k">混合端口</div><div class="v">7890</div></div>
+        </div>
+        <div class="big-toggle">
+          <div class="lbl"><span class="home-sk-text">总开关</span><div style="font-size:12px;color:var(--text-3);font-weight:400"><span class="home-sk-text">关闭停止代理与接管</span></div></div>
+          <div class="switch"></div>
+        </div>
+      </div>
+      <div class="card home-sk" data-home-skeleton="proxy-mode" aria-hidden="true">
+        <div class="card-head"><h3><span class="home-sk-text">代理模式</span></h3></div>
+        <div class="seg" style="width:100%;display:flex">
+          <button type="button" disabled style="flex:1">TUN</button>
+          <button type="button" disabled style="flex:1">Tproxy</button>
+        </div>
+      </div>
+      <div class="group-title home-sk" data-home-skeleton="actions-title" aria-hidden="true"><span class="home-sk-text">快捷操作</span></div>
+      <div class="card home-sk" data-home-skeleton="actions" aria-hidden="true">
+        <div class="btn-grid keep2">
+          <button type="button" disabled class="btn">重启内核</button>
+          <button type="button" disabled class="btn">校验配置</button>
+          <button type="button" disabled class="btn">更新订阅</button>
+        </div>
+      </div>
+      <div class="group-title home-sk" data-home-skeleton="logs-title" aria-hidden="true"><span class="home-sk-text">运行日志</span></div>
+      <div class="card home-sk" data-home-skeleton="logs" aria-hidden="true">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:13px;color:var(--text-3);flex:1"><span class="home-sk-text">mihomo 输出</span></span>
+          <button type="button" disabled class="btn sm">复制</button>
+          <button type="button" disabled class="btn sm">暂停</button>
+          <button type="button" disabled class="btn sm">清空</button>
+        </div>
+        <div class="logbox dashboard-logbox"></div>
+      </div>
+    </section>
+    <section class="page" id="page-nav" data-title="导航" data-sub="站点与服务入口"></section>
+    <section class="page" id="page-config"    data-title="配置"   data-sub="常用设置" hidden></section>
+    <section class="page" id="page-proxies"   data-title="代理"   data-sub="代理组 · 节点" hidden></section>
+    <section class="page sub" id="page-core" data-title="内核管理" data-sub="内核下载与切换" data-parent="page-tools" hidden></section>
+    <section class="page" id="page-tools"     data-title="工具"   data-sub="锚点 · 浏览器访问 · 备份 · 关于" hidden></section>
+    <section class="page" id="page-menu"     data-title="菜单"   data-sub="快捷功能" hidden></section>
+
+    <!-- 子页面 -->
+        <section class="page sub" id="page-c-general" data-title="全局配置" data-sub="模式 / API / 日志 / Geo" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-dns" data-title="DNS" data-sub="dns · 域名解析与 fake-ip" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-sniff" data-title="域名嗅探" data-sub="sniffer · 域名恢复" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-inbound" data-title="入站" data-sub="代理端口 · TUN · listeners" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-f-proxies" data-title="出站代理" data-sub="proxies" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-cns" data-title="CNS 填写" data-sub="cns · 出站节点" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-f-subs" data-title="代理集合" data-sub="proxy-providers" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-f-groups" data-title="代理组" data-sub="proxy-groups" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-f-rules" data-title="路由规则" data-sub="rules" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-ruleproviders" data-title="规则集合" data-sub="rule-providers" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-subrules" data-title="子规则" data-sub="sub-rules" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-tunnels" data-title="流量隧道" data-sub="tunnels · TCP/UDP 转发" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-ntp" data-title="NTP" data-sub="ntp · 时间同步" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-c-experimental" data-title="实验性配置" data-sub="experimental" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-conns" data-title="活动连接" data-sub="当前活动连接" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-logs" data-title="运行日志" data-sub="内核实时输出" data-parent="page-config" hidden></section>
+    <section class="page sub" id="page-live-rules" data-title="实时规则" data-sub="当前生效规则" data-parent="page-config" hidden></section>
+  </main>
+
+  <!-- 底部导航 -->
+  <nav class="tabbar" id="tabbar">
+    <button class="tab-toggle" id="tabToggle" aria-label="展开导航">
+      <svg class="ico-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>
+      <svg class="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button class="tab active" data-page="page-nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5.3-5.3 2 2-5.3z"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>
+      <span>导航</span>
+    </button>
+    <button class="tab" data-page="page-dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 4.5 9v11h15V9z"/><path d="M9 20v-6h6v6"/></svg>
+      <span>状态</span>
+    </button>
+    <button class="tab" data-page="page-proxies">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="17" cy="18" r="3"/><path d="M9.6 10.6 14.4 7.4M9.6 13.4l4.8 3.2"/></svg>
+      <span>代理</span>
+    </button>
+    <button class="tab" data-page="page-menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>
+      <span>菜单</span>
+    </button>
+    <button class="tab" data-page="page-config">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17.5 7H20M4 12h5.5M13 12h7M4 17h11.5M20 17h.01"/><circle cx="15.2" cy="7" r="2.4"/><circle cx="11" cy="12" r="2.4"/><circle cx="18" cy="17" r="2.4"/></svg>
+      <span>配置</span>
+    </button>
+    <button class="tab" data-page="page-tools">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.6 4.6 0 0 0-6 6L3 18l3 3 5.7-5.7a4.6 4.6 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>
+      <span>工具</span>
+    </button>
+  </nav>
+
+  <!-- 底部弹层 -->
+  <div class="sheet-mask" id="sheetMask" hidden></div>
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-content" id="sheetContent"></div>
+    <!-- 底部固定操作条：表单过长时「取消 / 保存」始终可见 -->
+    <div class="sheet-footer" id="sheetFooter" hidden></div>
+  </div>
+
+  <!-- 回到顶部：滚动较深时右下角浮现（app.js updateToTop 控制显隐） -->
+  <button class="to-top" id="toTopBtn" type="button" aria-label="回到顶部">
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5.6"/><path d="M5.6 12 12 5.6 18.4 12"/></svg>
+  </button>
+</div>
+
+<!-- Toast 必须挂在 #app 之外： #app 设了 z-index:1，自成层叠上下文，
+     放在里面它的 z-index 再高也只在本层内生效，对外整体仍是 1，
+     会被 body 层的代理吸顶条（z-index:60）压住 —— 表现为切换节点后的
+     「已切换到」提示被吸顶条挡住。 -->
+<div class="toast" id="toast" hidden></div>
+
+<!-- 模块导入映射：让 js/ 下每个 ES 模块的 import 也带上版本戳查询串。
+     app.js 里的 import './core.js' 这类裸路径本身不带查询串，不经过它就会被 WebView 的 HTTP 缓存 /
+     Service Worker 的「缓存优先」按旧 URL 命中，更新后第一次进面板出现「新 app.js + 旧 core.js 等」
+     的新旧混搭，退出重进才是新版。版本戳与下方 CSS / app.js 同值（build.sh 打包烘焙、customize.sh 刷入重写）。
+     新增 js 文件时请同步这里（build.sh 会自检漏项）。 -->
+<script type="importmap">
+{
+  "imports": {
+    "./js/app.js": "./js/app.js?v=0.1.20261203156000",
+    "./js/collapse-ui.js": "./js/collapse-ui.js?v=0.1.20261203156000",
+    "./js/connection-mode.js": "./js/connection-mode.js?v=0.1.20261203156000",
+    "./js/config-references.js": "./js/config-references.js?v=0.1.20261203156000",
+    "./js/controller-client.js": "./js/controller-client.js?v=0.1.20261203156000",
+    "./js/core.js": "./js/core.js?v=0.1.20261203156000",
+    "./js/executor.js": "./js/executor.js?v=0.1.20261203156000",
+    "./js/fields.js": "./js/fields.js?v=0.1.20261203156000",
+    "./js/kernelsu.js": "./js/kernelsu.js?v=0.1.20261203156000",
+    "./js/log-redaction.js": "./js/log-redaction.js?v=0.1.20261203156000",
+    "./js/mihomo-api.js": "./js/mihomo-api.js?v=0.1.20261203156000",
+    "./js/page-proxies.js": "./js/page-proxies.js?v=0.1.20261203156000",
+    "./js/pages-config.js": "./js/pages-config.js?v=0.1.20261203156000",
+    "./js/pages-core.js": "./js/pages-core.js?v=0.1.20261203156000",
+    "./js/pages-flow.js": "./js/pages-flow.js?v=0.1.20261203156000",
+    "./js/pages-status.js": "./js/pages-status.js?v=0.1.20261203156000",
+    "./js/proxy-uri-sheet.js": "./js/proxy-uri-sheet.js?v=0.1.20261203156000",
+    "./js/proxy-uri.js": "./js/proxy-uri.js?v=0.1.20261203156000",
+    "./js/qr.js": "./js/qr.js?v=0.1.20261203156000",
+    "./js/reference-delete.js": "./js/reference-delete.js?v=0.1.20261203156000",
+    "./js/subscription-actions.js": "./js/subscription-actions.js?v=0.1.20261203156000"
+  }
+}
+</script>
+<script defer src="js/vendor/js-yaml.min.js?v=0.1.20261203156000"></script>
+<script type="module" src="js/app.js?v=0.1.20261203156000"></script>
+</body>
+</html>

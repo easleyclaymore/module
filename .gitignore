@@ -1,0 +1,11 @@
+# 运行期数据
+mihomo/run/
+mihomo/data/cache.db
+mihomo/data/proxies/*.yaml
+mihomo/data/proxies/*.yml
+!mihomo/data/proxies/.gitkeep
+mihomo/core/*
+!mihomo/core/.gitkeep
+*.apk
+*.idsig
+*.log

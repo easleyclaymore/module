@@ -1,0 +1,6 @@
+id=mihomo
+name=Mihomo
+version=0.1
+versionCode=752
+author=easleyclaymore
+description=Mihomo 内核代理管理模块：WebUI 面板、TProxy 分流、规则与广告过滤、订阅管理和内核更新。
