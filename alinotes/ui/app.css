@@ -477,3 +477,52 @@ kbd { background: var(--bg-tertiary); border: 1px solid var(--border); border-bo
     width: min(320px, 88vw); z-index: 70; box-shadow: -2px 0 24px rgba(0, 0, 0, .35);
   }
 }
+
+/* ---------- 移动端阅读增强：所有文档统一适配 ---------- */
+@media (max-width: 860px) {
+  /* 正文允许在任意位置换行，避免长路径、URL、连续英文字符把页面撑宽。 */
+  .markdown-body { overflow-wrap: anywhere; }
+  .markdown-body p, .markdown-body li, .markdown-body td,
+  .markdown-body th, .markdown-body a { overflow-wrap: anywhere; word-break: break-word; }
+  .markdown-body blockquote { max-width: 100%; }
+  .markdown-body img { max-width: 100%; height: auto; }
+  .markdown-body pre, .markdown-body .hl { max-width: 100%; overflow-x: auto; }
+  /* 宽表按行堆叠：每行变成一张小卡片，表头显示为字段名，避免竖排和横向裁切。 */
+  .markdown-body table.md-table-mobile {
+    display: block; width: 100%; max-width: 100%; overflow: visible;
+    border: 0; margin: 1em 0; font-size: 14px;
+  }
+  .markdown-body table.md-table-mobile thead,
+  .markdown-body table.md-table-mobile tr.md-table-head-row { display: none; }
+  .markdown-body table.md-table-mobile tbody,
+  .markdown-body table.md-table-mobile tr,
+  .markdown-body table.md-table-mobile td,
+  .markdown-body table.md-table-mobile th { display: block; width: 100%; }
+  .markdown-body table.md-table-mobile tr {
+    margin: 10px 0; padding: 10px 12px;
+    background: var(--bg-secondary); border: 1px solid var(--border-soft);
+    border-radius: var(--radius-m);
+  }
+  .markdown-body table.md-table-mobile td,
+  .markdown-body table.md-table-mobile th { border: 0; padding: 3px 0; }
+  .markdown-body table.md-table-mobile td::before {
+    content: attr(data-label); display: block;
+    font-size: 11px; line-height: 1.4; color: var(--text-faint);
+    font-weight: 600; margin-bottom: 2px;
+  }
+  .markdown-body table.md-table-mobile td[data-label=""]::before { display: none; }
+  .markdown-body table.md-table-mobile th { font-weight: 600; color: var(--text); }
+  .markdown-body table.md-table-mobile p { margin: 0; }
+}
+
+/* 两列表格通常是“字段 / 值”结构，移动端按单张键值卡展示。 */
+@media (max-width: 860px) {
+  .markdown-body table.md-table-mobile.md-table-kv tr { padding: 10px 12px; }
+  .markdown-body table.md-table-mobile.md-table-kv td::before { display: none; }
+  .markdown-body table.md-table-mobile.md-table-kv td:first-child {
+    padding: 0 0 3px; font-size: 12px; font-weight: 600; color: var(--text-muted);
+  }
+  .markdown-body table.md-table-mobile.md-table-kv td:nth-child(2) {
+    padding: 0; color: var(--text); line-height: 1.6;
+  }
+}

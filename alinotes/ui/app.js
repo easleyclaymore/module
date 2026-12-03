@@ -386,6 +386,32 @@ function resolveTarget(t) {
   return null;
 }
 
+function prepareMobileTables() {
+  const mobile = window.innerWidth <= 860;
+  preview.querySelectorAll('table').forEach(table => {
+    if (!mobile) {
+      table.classList.remove('md-table-mobile');
+      table.querySelectorAll('[data-label]').forEach(cell => cell.removeAttribute('data-label'));
+      table.querySelectorAll('.md-table-head-row').forEach(row => row.classList.remove('md-table-head-row'));
+      return;
+    }
+    table.classList.add('md-table-mobile');
+    let headRow = table.querySelector('thead tr');
+    if (!headRow) headRow = table.querySelector('tr');
+    const labels = headRow ? [...headRow.children].map(cell => cell.textContent.trim()) : [];
+    table.classList.toggle('md-table-kv', labels.length === 2);
+    table.querySelectorAll('tbody tr').forEach(row => {
+      [...row.children].forEach((cell, i) => {
+        if (!cell.hasAttribute('data-label') && labels[i]) cell.setAttribute('data-label', labels[i]);
+      });
+    });
+    if (!table.querySelector('thead')) {
+      const first = table.querySelector('tr');
+      if (first && [...first.children].every(cell => cell.tagName === 'TH')) first.classList.add('md-table-head-row');
+    }
+  });
+}
+
 function enhancePreview() {
   // 标题锚点
   let i = 0;
@@ -413,6 +439,8 @@ function enhancePreview() {
     img.loading = 'lazy';
     img.onclick = () => window.open(img.src, '_blank');
   });
+  // 移动端表格：把宽表转换成按行堆叠的卡片，避免列被压成竖排或横向溢出。
+  prepareMobileTables();
   // 外链
   preview.querySelectorAll('a[href^="http"]').forEach(a => {
     a.target = '_blank'; a.rel = 'noopener noreferrer';
